@@ -559,6 +559,23 @@ class ChatRepository(
     }
 
     /**
+     * The TA asking the person a question (ask_user): a card in the chat with tappable options.
+     * Whichever option the person taps is sent as their next message, like anything they typed.
+     */
+    suspend fun askCard(conversationId: Long, question: String, options: List<String>) {
+        withContext(NonCancellable) {
+            db.messages().insert(
+                MessageEntity(
+                    conversationId = conversationId,
+                    role = "ask",
+                    content = Asks.encode(AskRecord(question, options)),
+                    createdAt = stamp(),
+                ),
+            )
+        }
+    }
+
+    /**
      * Patted so many times in a row ([Pats.HEAVY_AT]): once they have stopped, a word or two back.
      * Not if they have written something meanwhile (that gets its own answer, with the pats before
      * it), if the TA is already answering, or if the TA may not pat back (its switch).

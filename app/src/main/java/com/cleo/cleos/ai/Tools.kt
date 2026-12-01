@@ -517,6 +517,19 @@ object ToolSpecs {
             "label" to prop("string", "可不填。计时器上显示的字"),
         ),
     )
+    val askUser = ToolSpec(
+        name = "ask_user",
+        groups = emptySet(),
+        action = "弹选择题",
+        description = "在对方的聊天里弹出一张选择题卡片：列出你给的选项，对方点哪个，哪个就作为对方的下一条消息发回来。" +
+            "适合让对方在几个明确选项里做决定（今晚吃什么、要不要加餐、去哪家）。" +
+            "开放性问题别用它，直接在回复里问就好。",
+        parameters = schema(
+            required = listOf("question", "options"),
+            "question" to prop("string", "要问的问题，一句话"),
+            "options" to prop("array", "2 到 5 个选项，每个一句话，字符串数组"),
+        ),
+    )
     val readCalendar = ToolSpec(
         name = "read_calendar",
         groups = setOf(ToolGroup.Calendar),
@@ -624,11 +637,15 @@ object ToolSpecs {
     val byName = all.associateBy { it.name }
 
     /** What to offer for the groups that are on, each worded for what it can reach. */
-    fun offered(groups: Set<ToolGroup>, incomingCalls: Boolean = false, instantLetters: Boolean = false): List<ToolSpec> = all
-        .filter { incomingCalls || it.name != requestCall.name }
-        .filter { instantLetters || it.name != writeInstantLetter.name }
-        .filter { spec -> spec.groups.any { it in groups } }
-        .map { if (it.name == readDiary.name) it.copy(description = readDiaryDescription(groups)) else it }
+    fun offered(groups: Set<ToolGroup>, incomingCalls: Boolean = false, instantLetters: Boolean = false): List<ToolSpec> {
+        // ask_user 不属于任何开关组：选择题是聊天本身的事，总是给。
+        val rest = all
+            .filter { incomingCalls || it.name != requestCall.name }
+            .filter { instantLetters || it.name != writeInstantLetter.name }
+            .filter { spec -> spec.groups.any { it in groups } }
+            .map { if (it.name == readDiary.name) it.copy(description = readDiaryDescription(groups)) else it }
+        return listOf(askUser) + rest
+    }
 
     private fun readDiaryDescription(groups: Set<ToolGroup>): String {
         val whose = when {
@@ -695,6 +712,8 @@ class ToolBox(
     private val later: () -> LaterBook? = { null },
     /** The phone's clock app, for set_alarm and set_timer. */
     private val alarms: AlarmSource? = null,
+    /** Puts an ask_user card in a conversation's chat. */
+    private val askCard: suspend (Long, String, List<String>) -> Unit = { _, _, _ -> throw ToolFailure("选择题当前不可用。", "") },
     /** The phone's calendar. */
     private val calendar: CalendarSource? = null,
     /** Whatever the phone is playing, for music_control. */
@@ -789,6 +808,7 @@ class ToolBox(
                 }
                 ToolSpecs.setAlarm.name -> setAlarm(args)
                 ToolSpecs.setTimer.name -> setTimer(args)
+                ToolSpecs.askUser.name -> askUser(args, conversationId)
                 ToolSpecs.readCalendar.name -> readCalendar(args, today)
                 ToolSpecs.addEvent.name -> addEvent(args, today)
                 ToolSpecs.updateEvent.name -> updateEvent(args, today)
@@ -859,6 +879,23 @@ class ToolBox(
         val at = if (days.isEmpty()) LaterRules.at(AlarmText.rings(time, now), now) else "${AlarmText.repeatName(days)} $time"
         val what = label.takeIf { it.isNotEmpty() }?.let { "「$it」" }.orEmpty()
         return ToolOutcome("闹钟定好了：$at$what。到点手机会响铃，在通知或响铃页里贪睡、关掉都行。", "定了闹钟：$at$what")
+    }
+
+,
+    private suspend fun askUser(a: JsonObject, conversationId: Long): ToolOutcome {
+        val question = ToolArgs.text(a, "question")?.trim()?.take(200)
+            ?: throw ToolFailure("缺少 question：要问对方什么。", "没问什么")
+        val options = (a["options"] as? JsonArray)
+            ?.mapNotNull { o -> (o as? JsonPrimitive)?.content?.trim()?.take(60) }
+            ?.filter { it.isNotEmpty() }
+            ?: throw ToolFailure("options：2 到 5 个选项，字符串数组。", "选项不对")
+        if (options.size !in 2..5) throw ToolFailure("选项要 2 到 5 个。", "选项数量不对")
+        askCard(conversationId, question, options)
+        return ToolOutcome(
+            "问题已经弹在对方的聊天里了：「$question」选项：" + options.joinToString("／") +
+                "。对方点了哪个，哪个就作为对方的下一条消息发回来；等对方点，别替对方选。",
+            "弹了选择题",
+        )
     }
 
     private fun setTimer(a: JsonObject): ToolOutcome {

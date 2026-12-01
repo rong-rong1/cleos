@@ -142,6 +142,7 @@ class AppContainer(context: Context) {
         calendar = calendar,
         music = music,
         patBack = { id, suffix -> chat.patBack(id, suffix) },
+        askCard = { id, question, options -> chat.askCard(id, question, options) },
         reactBack = { conversation, message, emoji, remove -> chat.reactBack(conversation, message, emoji, remove) },
         planVisit = { conversation, minutes -> freeTopics.propose(conversation, minutes) },
         feed = com.cleo.cleos.ai.FeedBook(db.feed()) { id -> db.companions().get(id)?.name },

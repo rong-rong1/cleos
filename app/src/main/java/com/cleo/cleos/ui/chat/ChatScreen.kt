@@ -140,6 +140,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.cleo.cleos.ai.Asks
 import com.cleo.cleos.ai.ChatRepository
 import com.cleo.cleos.ai.LyricLine
 import com.cleo.cleos.ai.MusicAction
@@ -1042,6 +1043,9 @@ fun ChatTab(
                                 }
                                 m.role == "request" -> RequestCard(m, state.aiName, enabled = !state.replying) { grant ->
                                     vm.answerSecret(m.id, grant)
+                                }
+                                m.role == "ask" -> AskCard(m, enabled = !state.replying) { option ->
+                                    vm.send(option)
                                 }
                                 // The person's answer to a request: their turn, drawn as a line on their side.
                                 m.role == "user" && note != null -> ToolNote(note, Icons.Rounded.Key, mine = true)
@@ -2079,6 +2083,38 @@ private fun CallTranscript(
  * The model asking to see a little secret. Only the person ever sees this card, so it can
  * show which entry (date and title) even though the model was never told the title.
  */
+/** The TA's ask_user card: a question with tappable options; the tap goes back as the person's message. */
+@Composable
+private fun AskCard(message: MessageEntity, enabled: Boolean, onPick: (String) -> Unit) {
+    val palette = LocalGlassPalette.current
+    val ask = remember(message.content) { Asks.decode(message.content) } ?: return
+    GlassSurface(
+        modifier = Modifier
+            .padding(start = if (LocalFaces.current != null) AvatarSlot else 0.dp)
+            .widthIn(max = bubbleMaxWidth()),
+        style = palette.bubble,
+        shape = GlassShape.Rounded(20.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("给你出选择题", color = palette.content, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(ask.question, color = palette.content, fontSize = 15.sp, lineHeight = 21.sp)
+            ask.options.forEach { option ->
+                Box(
+                    Modifier
+                        .alpha(if (enabled) 1f else 0.5f)
+                        .fillMaxWidth()
+                        .background(palette.accent.copy(alpha = 0.12f), CircleShape)
+                        .clickable(enabled = enabled, interactionSource = null, indication = null) { onPick(option) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Text(option, color = palette.content, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun RequestCard(message: MessageEntity, aiName: String, enabled: Boolean, onAnswer: (Boolean) -> Unit) {
     val palette = LocalGlassPalette.current
