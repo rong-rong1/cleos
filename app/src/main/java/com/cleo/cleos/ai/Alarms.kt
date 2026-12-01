@@ -100,43 +100,47 @@ object AlarmText {
  */
 class PhoneClock(private val context: Context, private val onScreen: () -> Boolean) : AlarmSource {
     override fun setAlarm(hour: Int, minute: Int, label: String, days: List<Int>) {
-        open(
-            Intent(AlarmClock.ACTION_SET_ALARM)
-                .putExtra(AlarmClock.EXTRA_HOUR, hour)
-                .putExtra(AlarmClock.EXTRA_MINUTES, minute)
-                .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-                .apply {
-                    if (label.isNotBlank()) putExtra(AlarmClock.EXTRA_MESSAGE, label)
-                    if (days.isNotEmpty()) putExtra(AlarmClock.EXTRA_DAYS, ArrayList(days))
-                },
-        )
+        val intent = Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, hour)
+            .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            .apply {
+                if (label.isNotBlank()) putExtra(AlarmClock.EXTRA_MESSAGE, label)
+                if (days.isNotEmpty()) putExtra(AlarmClock.EXTRA_DAYS, ArrayList(days))
+            }
+        if (openClock(intent)) return
+        // 这台手机上没有能接的时钟 App（比如纯血鸿蒙）：Cleos 自己当闹钟。
+        if (!OwnAlarms.scheduleAlarm(context, hour, minute, label, days)) {
+            throw ToolFailure("这台手机上没有能接这个的时钟 App，Cleos 自己的闹钟也没设上。照实告诉对方，请对方自己设。", "闹钟没设上")
+        }
     }
 
     override fun setTimer(seconds: Int, label: String) {
-        open(
-            Intent(AlarmClock.ACTION_SET_TIMER)
-                .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
-                .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-                .apply { if (label.isNotBlank()) putExtra(AlarmClock.EXTRA_MESSAGE, label) },
-        )
+        val intent = Intent(AlarmClock.ACTION_SET_TIMER)
+            .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            .apply { if (label.isNotBlank()) putExtra(AlarmClock.EXTRA_MESSAGE, label) }
+        if (openClock(intent)) return
+        if (!OwnAlarms.scheduleTimer(context, seconds, label)) {
+            throw ToolFailure("计时器没设上。照实告诉对方，请对方自己设。", "计时器没设上")
+        }
     }
 
     /** The next alarm on the phone, anyone's; null when there is none, or the phone won't say. */
     fun nextAlarm(): Long? = context.getSystemService(AlarmManager::class.java)?.nextAlarmClock?.triggerTime
 
-    private fun open(intent: Intent) {
-        if (!onScreen()) {
-            throw ToolFailure(
-                "Cleos 现在不在屏幕上，手机不让在后台打开时钟，这次没设上。照实告诉对方，等对方回到聊天再设，或者请对方自己设一下。",
-                "App 不在前台",
-            )
-        }
+    /**
+     * Try the phone's own clock app. False = nothing takes it, or Cleos is not in front
+     * (the system clock needs the foreground; OwnAlarms does not, so the caller falls back to it).
+     */
+    private fun openClock(intent: Intent): Boolean {
+        if (!onScreen()) return false
         // 1) 标准隐式 intent：大多数安卓时钟 App 都接这个。
         try {
             context.startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return
+            return true
         } catch (_: SecurityException) {
-            throw ToolFailure("时钟 App 没让设，照实告诉对方，请对方自己设。", "时钟 App 不让设")
+            return false
         } catch (_: ActivityNotFoundException) {
             // 落到下面的兜底。
         }
@@ -144,25 +148,11 @@ class PhoneClock(private val context: Context, private val onScreen: () -> Boole
         for (pkg in listOf("com.android.deskclock", "com.huawei.deskclock", "com.hihonor.deskclock")) {
             try {
                 context.startActivity(Intent(intent).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                return
+                return true
             } catch (_: Exception) {
                 // 试下一个。
             }
         }
-        // 3) 都不行：把诊断信息带回去，方便定位这台手机上时钟到底叫什么。
-        val pm = context.packageManager
-        val handlers = runCatching {
-            pm.queryIntentActivities(Intent(AlarmClock.ACTION_SET_ALARM), 0)
-                .mapNotNull { it.activityInfo?.packageName }.distinct()
-        }.getOrDefault(emptyList())
-        val clocks = runCatching {
-            pm.getInstalledPackages(0).map { it.packageName }
-                .filter { it.contains("clock", true) || it.contains("alarm", true) }
-        }.getOrDefault(emptyList())
-        throw ToolFailure(
-            "这台手机上没有能接这个的时钟 App，设不了。能接定闹钟的 App：${handlers.joinToString().ifEmpty { "无" }}；" +
-                "手机上的时钟类 App：${clocks.joinToString().ifEmpty { "无" }}。照实告诉对方，请对方自己设。",
-            "手机上没有时钟 App",
-        )
+        return false
     }
 }

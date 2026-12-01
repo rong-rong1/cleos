@@ -843,7 +843,7 @@ class ToolBox(
         val now = Instant.ofEpochMilli(clock()).atZone(zone())
         val at = if (days.isEmpty()) LaterRules.at(AlarmText.rings(time, now), now) else "${AlarmText.repeatName(days)} $time"
         val what = label.takeIf { it.isNotEmpty() }?.let { "「$it」" }.orEmpty()
-        return ToolOutcome("闹钟定好了：$at$what。在对方手机自带的时钟里，响铃、贪睡、关掉都在那里。", "定了闹钟：$at$what")
+        return ToolOutcome("闹钟定好了：$at$what。到点手机会响铃，在通知或响铃页里贪睡、关掉都行。", "定了闹钟：$at$what")
     }
 
     private fun setTimer(a: JsonObject): ToolOutcome {
@@ -855,7 +855,7 @@ class ToolBox(
         val label = ToolArgs.text(a, "label").orEmpty().trim().take(ALARM_LABEL_MAX)
         phone.setTimer(seconds, label)
         val what = label.takeIf { it.isNotEmpty() }?.let { "「$it」" }.orEmpty()
-        return ToolOutcome("计时器开始了：${AlarmText.span(seconds)}$what，到点手机的时钟会响。", "开了计时器：${AlarmText.span(seconds)}$what")
+        return ToolOutcome("计时器开始了：${AlarmText.span(seconds)}$what，到点会响铃提醒。", "开了计时器：${AlarmText.span(seconds)}$what")
     }
 
     private suspend fun readCalendar(a: JsonObject, today: LocalDate): ToolOutcome {

@@ -117,5 +117,25 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- Cleos 自己的闹钟：没有能接 SET_ALARM 的时钟 App 的手机（纯血鸿蒙）上的兑底。 -->
+        <receiver
+            android:name=".ai.AlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 闹钟到点的全屏响铃页：锁屏上也能显示。 -->
+        <activity
+            android:name=".AlarmRingActivity"
+            android:exported="false"
+            android:label="闹钟"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
     </application>
 </manifest>
