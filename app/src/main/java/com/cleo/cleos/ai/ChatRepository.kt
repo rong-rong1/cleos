@@ -644,15 +644,27 @@ class ChatRepository(
         val others = recent.filter { it.companionId != ta.id }
             .take(2)
             .mapNotNull { c ->
-                db.companions().get(c.companionId)?.name?.trim()?.takeIf { it.isNotEmpty() }
-                    ?.let { name -> name to timeAgo(now - c.updatedAt) }
+                val name = db.companions().get(c.companionId)?.name?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: return@mapNotNull null
+                // 用户允许告诉它对方在别处聊了什么：最近几条，截短。
+                val gist = runCatching { db.messages().newest(c.id, 4) }.getOrDefault(emptyList())
+                    .reversed()
+                    .filter { it.role == "user" || it.role == "assistant" }
+                    .mapNotNull { m ->
+                        com.cleo.cleos.data.StickerText.plain(m.content).trim().take(80).takeIf { it.isNotEmpty() }
+                    }
+                    .takeLast(3)
+                    .joinToString(" / ")
+                Triple(name, timeAgo(now - c.updatedAt), gist)
             }
         if (others.isEmpty()) return null
         return buildString {
             append("（你自然知道的事：对方手机上还有别的 TA——")
-            append(others.joinToString("、") { (name, time) -> "$name 上次聊是 ${time}前" })
+            append(others.joinToString("；") { (name, time, gist) ->
+                "$name 上次聊是 ${time}前" + if (gist.isNotBlank()) "，说的是：$gist" else ""
+            })
             mine?.let { append("；你们自己上次聊是 ").append(timeAgo(now - it.updatedAt)).append("前") }
-            append("。只是知道，不点破、不盘问，也不装作不知道；对方提起时，你可以有自己的真实反应。）")
+            append("。这些你都知道，不用装作不知道；对方提起时，你可以有自己的真实反应，但别像查岗一样盘问。）")
         }
     }
 

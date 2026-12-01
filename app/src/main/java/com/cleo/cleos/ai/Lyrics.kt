@@ -206,8 +206,9 @@ class Lyrics(http: OkHttpClient, private val agent: String, private val scope: C
         val q = java.net.URLEncoder.encode("$bare $first".trim(), "UTF-8")
         fun call(url: String): String? = runCatching {
             val request = Request.Builder().url(url)
-                .header("User-Agent", agent)
+                .header("User-Agent", "Mozilla/5.0")
                 .header("Referer", "https://music.163.com/")
+                .header("Cookie", "os=pc; appver=2.9.7")
                 .build()
             http.newCall(request).execute().use { if (it.isSuccessful) it.body.string() else null }
         }.getOrNull()
@@ -216,7 +217,7 @@ class Lyrics(http: OkHttpClient, private val agent: String, private val scope: C
         val songs = (root["result"] as? JsonObject)?.get("songs") as? JsonArray ?: return null
         val id = songs.mapNotNull { it as? JsonObject }
             .firstNotNullOfOrNull { (it["id"] as? JsonPrimitive)?.longOrNull } ?: return null
-        val lyricBody = call("https://music.163.com/api/song/lyric?id=$id&lv=1&kv=1&tv=-1") ?: return null
+        val lyricBody = call("https://music.163.com/api/song/lyric?os=pc&id=$id&lv=-1&kv=-1&tv=-1") ?: return null
         val lyricRoot = runCatching { json.parseToJsonElement(lyricBody) as? JsonObject }.getOrNull() ?: return null
         val lrc = (lyricRoot["lrc"] as? JsonObject)?.get("lyric")?.let { (it as? JsonPrimitive)?.content }
         if (lrc.isNullOrBlank()) return null
