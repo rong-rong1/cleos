@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +36,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.cleo.cleos.ai.AlarmText
+import com.cleo.cleos.ai.OwnAlarms
 import com.cleo.cleos.ai.PhoneCalendar
 import com.cleo.cleos.ai.PhoneLocation
 import com.cleo.cleos.ai.PhoneMusic
@@ -339,6 +342,38 @@ internal fun AbilitiesPage(vm: SettingsViewModel, onOpenVoice: () -> Unit) {
         }
         RowDivider(inset = 0.dp)
         ExplainedSwitch("换自己的头像", "用你发来的图或表情换头像", null, on(ToolGroup.Avatar)) { vm.setTool(ToolGroup.Avatar, it) }
+    }
+
+    Section("闹钟") {
+        var alarms by remember { mutableStateOf(OwnAlarms.list(context)) }
+        if (alarms.isEmpty()) {
+            Text(
+                "TA 在这台手机上定的闹钟和计时器会列在这里（Cleos 自己响的那种）。现在还没有。",
+                color = palette.contentSecondary, fontSize = 12.sp, lineHeight = 18.sp,
+            )
+        } else {
+            alarms.forEach { a ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        val main = if (a.timer) {
+                            "计时器 · " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(a.next)) + " 响"
+                        } else {
+                            String.format(java.util.Locale.getDefault(), "%02d:%02d", a.hour, a.minute) +
+                                if (a.days.isNotEmpty()) " · " + AlarmText.repeatName(a.days) else ""
+                        }
+                        Text(main, color = palette.content, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        if (a.label.isNotBlank()) Text(a.label, color = palette.contentSecondary, fontSize = 12.sp)
+                    }
+                    TextButton(onClick = { OwnAlarms.remove(context, a.id); alarms = OwnAlarms.list(context) }) {
+                        Text("删除", color = palette.error)
+                    }
+                }
+            }
+        }
     }
 }
 

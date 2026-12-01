@@ -52,6 +52,18 @@ object OwnAlarms {
     fun find(context: Context, id: String?): OwnAlarm? =
         id?.let { want -> load(context).firstOrNull { it.id == want } }
 
+    /** 设置页的闹钟列表。 */
+    fun list(context: Context): List<OwnAlarm> = load(context)
+
+    /** 删掉一个闹钟或计时器（设置页用）。 */
+    fun remove(context: Context, id: String) {
+        val list = load(context)
+        val a = list.firstOrNull { it.id == id } ?: return
+        save(context, list.filterNot { it.id == id })
+        manager(context)?.let { am -> am.cancel(pending(context, a)) }
+        cancelNotify(context)
+    }
+
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun load(context: Context): MutableList<OwnAlarm> = runCatching {
