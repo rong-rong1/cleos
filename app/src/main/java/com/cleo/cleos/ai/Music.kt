@@ -165,6 +165,21 @@ object MusicText {
         else -> null
     }
 
+    /** 读不到歌（鸿蒙原生播放器）时的盲控：只知道命令发出去了。 */
+    fun blind(action: MusicAction): String = when (action) {
+        MusicAction.Pause -> "按了暂停。这台手机的播放器没把歌交给安卓，看不到歌名，但媒体按键发出去了。"
+        MusicAction.Play -> "按了播放。"
+        MusicAction.Next -> "切了下一首。看不到歌名（播放器没把歌交给安卓），但媒体按键发出去了。"
+        MusicAction.Previous -> "切了上一首。"
+    }
+
+    fun blindNote(action: MusicAction): String = when (action) {
+        MusicAction.Pause -> "按了暂停"
+        MusicAction.Play -> "按了播放"
+        MusicAction.Next -> "切了下一首"
+        MusicAction.Previous -> "切了上一首"
+    }
+
     /** What the model is told once it is done, [after] being what plays then. */
     fun done(action: MusicAction, before: NowPlaying, after: NowPlaying?): String = when (action) {
         MusicAction.Pause -> "暂停了${song(before)}。"
@@ -414,7 +429,7 @@ class PhoneMusic(private val context: Context) : MusicSource {
             val sessions = runCatching { manager.getActiveSessions(listener) }
                 .getOrElse { return "读媒体会话失败：${it.javaClass.simpleName}${it.message?.let { m -> "：$m" }.orEmpty()}" }
             if (sessions.isEmpty()) {
-                return "通知使用权：已开\n系统里的媒体会话：0 个\n（播放器没在放，或系统没把它的会话交给安卓）"
+                return "通知使用权：已开\n系统里的媒体会话：0 个\n（放歌时还是 0 个：播放器是鸿蒙原生的，安卓看不到它的会话；歌名读不到，切歌只能盲发媒体按键）"
             }
             return buildString {
                 append("通知使用权：已开\n系统里的媒体会话：").append(sessions.size).append(" 个\n")

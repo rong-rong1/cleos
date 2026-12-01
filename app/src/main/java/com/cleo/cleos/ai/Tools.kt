@@ -817,7 +817,15 @@ class ToolBox(
         }
         val action = MusicText.action(ToolArgs.text(a, "action"))
             ?: throw ToolFailure("action 只能是 pause、play、next、previous 里的一个。", "没说要怎么切")
-        val before = phone.now() ?: throw ToolFailure("对方手机上现在没有在放的音乐。", "没在放歌")
+        val before = phone.now()
+        if (before == null) {
+            // 读不到会话（纯血鸿蒙上酷狗是鸿蒙原生应用，安卓看不到它的媒体会话）：
+            // 歌名看不到，但系统媒体按键（耳机线控那套）还能盲发。
+            if (!phone.key(action)) {
+                throw ToolFailure("对方手机上现在没有在放的音乐，也发不了媒体按键；请对方先打开音乐 App 放首歌。", "没在放歌")
+            }
+            return ToolOutcome(MusicText.blind(action), MusicText.blindNote(action))
+        }
         phone.control(action)
         var after = settled(phone, before, action)
         // 会话能读到、但有的播放器（精简版、鸿蒙兼容层里的）不响应会话控制：切歌没换成就补一次

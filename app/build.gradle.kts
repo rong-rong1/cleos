@@ -26,8 +26,8 @@ android {
         applicationId = "com.cleo.cleos"
         minSdk = 29
         targetSdk = 36
-        versionCode = 308
-        versionName = "0.42.25-r4"
+        versionCode = 309
+        versionName = "0.42.25-r5"
     }
 
     signingConfigs {
