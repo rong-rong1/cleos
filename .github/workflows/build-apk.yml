@@ -22,22 +22,15 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # 固定 debug 签名：首次生成后缓存复用，以后构建的 APK 签名一致，可直接覆盖安装
-      - name: Restore debug keystore
-        id: keystore
-        uses: actions/cache@v4
-        with:
-          path: /home/runner/.android/debug.keystore
-          key: cleos-debug-keystore-v1
-
-      - name: Create debug keystore if missing
-        if: steps.keystore.outputs.cache-hit != 'true'
+      # 固定 debug 签名：密钥对存在仓库里（keystore/cleos-debug.keystore），每次构建都用它，
+      # 签名永远一致，可以直接覆盖安装，不用卸载（cache 过期也不会换签名）。
+      - name: Use the repo's fixed debug keystore
         run: |
           mkdir -p /home/runner/.android
-          keytool -genkeypair -v -keystore /home/runner/.android/debug.keystore \
-            -storepass android -alias androiddebugkey -keypass android \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          keytool -importkeystore -noprompt \
+            -srckeystore keystore/cleos-debug.keystore -srcstoretype PKCS12 -srcstorepass android -srcalias androiddebugkey \
+            -destkeystore /home/runner/.android/debug.keystore -deststoretype JKS -deststorepass android -destkeypass android -destalias androiddebugkey
+          keytool -list -keystore /home/runner/.android/debug.keystore -storepass android | head -5
 
       - name: Prepare Android SDK
         run: |

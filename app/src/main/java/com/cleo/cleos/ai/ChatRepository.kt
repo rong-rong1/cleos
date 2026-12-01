@@ -469,8 +469,39 @@ class ChatRepository(
             }
             db.conversations().touch(conversationId, at)
             answerSoon(conversationId)
+            scope.launch { runCatching { noticeOthers(conversationId) } }
         }
         return true
+    }
+
+    /** 上一次因为对方在别处聊天而提醒某个 TA 的时刻，免得同一件事反复打扰。 */
+    private val noticedOthers = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+
+    /**
+     * The person just wrote to another TA: this one, if it may reach out on its own, gets a
+     * nudge about it and decides whether to say something (SKIP is fine). Facts only: who, not what.
+     */
+    private suspend fun noticeOthers(conversationId: Long) {
+        val mine = db.conversations().get(conversationId) ?: return
+        val now = System.currentTimeMillis()
+        val who = db.companions().get(mine.companionId)?.name?.trim().orEmpty().ifBlank { "另一个 TA" }
+        for (ta in db.companions().all()) {
+            if (ta.id == mine.companionId || !ta.proactive) continue
+            if (now - (noticedOthers[ta.id] ?: 0L) < NOTICE_GAP_MS) continue
+            val target = db.conversations().latestFor(ta.id) ?: continue
+            if (busy(target.id) || isTyping(target.id)) continue
+            val lastAt = db.messages().lastActivityFor(ta.id)
+            if (lastAt != null && now - lastAt < 60_000L) continue
+            noticedOthers[ta.id] = now
+            runCatching {
+                wake(
+                    target.id,
+                    instruction = "对方这会儿在「$who」那边聊天，没在和你说话。你可以主动说一句——比如带点在意地问问他在忙什么、聊什么聊得这么起劲，或者就一句随口的招呼；不想说就回 SKIP。这次是你自己冒出来的念头，一两句就好。",
+                    followUp = true,
+                    source = com.cleo.cleos.data.db.WakeActivityEntity.NOTE,
+                )
+            }
+        }
     }
 
     /** A sticker from the drawer: sent as its name, the way the TA sends them (StickerText). */
@@ -2060,6 +2091,9 @@ class ChatRepository(
     companion object {
         const val DEFAULT_TITLE = "新对话"
         const val STOPPED = "已停止"
+
+        /** 对方在别的 TA 那边聊天时，同一个 TA 至少隔这么久才会被提醒一次。 */
+        private const val NOTICE_GAP_MS = 5 * 60_000L
 
         /** Round trips with tools in one reply before it is cut off, against a model stuck calling. */
         const val MAX_TOOL_ROUNDS = 5
