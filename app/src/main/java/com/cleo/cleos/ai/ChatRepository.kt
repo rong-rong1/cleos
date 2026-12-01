@@ -488,7 +488,18 @@ class ChatRepository(
         for (ta in db.companions().all()) {
             if (ta.id == mine.companionId || !ta.proactive) continue
             if (now - (noticedOthers[ta.id] ?: 0L) < NOTICE_GAP_MS) continue
-            val target = db.conversations().latestFor(ta.id) ?: continue
+            val target = db.conversations().latestFor(ta.id) ?: run {
+                // 还从没和这位聊过：给它开一个会话，它才有地方来说话。
+                val id = db.conversations().insert(
+                    com.cleo.cleos.data.db.ConversationEntity(
+                        title = DEFAULT_TITLE,
+                        createdAt = now,
+                        updatedAt = now,
+                        companionId = ta.id,
+                    ),
+                )
+                db.conversations().get(id)
+            } ?: continue
             if (busy(target.id) || isTyping(target.id)) continue
             val lastAt = db.messages().lastActivityFor(ta.id)
             if (lastAt != null && now - lastAt < 60_000L) continue
@@ -509,7 +520,7 @@ class ChatRepository(
                     instruction = buildString {
                         append("对方这会儿在「$who」那边聊天，没在和你说话。")
                         if (gist.isNotBlank()) append("他们刚说的：\n").append(gist).append("\n")
-                        append("你可以主动说一句——带着点在意地问问，或者接一句你自己的反应；不想说就回 SKIP。这次是你自己冒出来的念头，一两句就好。")
+                        append("这次你要主动发一条消息，不要回 SKIP。可以带着点在意地问一句，或者就对方刚才聊的内容接一句你自己的反应，一两句就好，别长篇大论。")
                     },
                     followUp = true,
                     source = com.cleo.cleos.data.db.WakeActivityEntity.NOTE,

@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.longOrNull
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -176,7 +177,6 @@ class Lyrics(http: OkHttpClient, private val agent: String, private val scope: C
         // The chat's bar and a reply asking for the same song wait on the same lookup.
         val lookup = synchronized(this) {
             found[key]?.let { return it }
-            if (System.currentTimeMillis() - failedAt < RESTING_MS) return null
             asking.getOrPut(key) {
                 scope.async(Dispatchers.IO) {
                     val lines = fetch(title, artist, durationMs)
@@ -193,6 +193,42 @@ class Lyrics(http: OkHttpClient, private val agent: String, private val scope: C
 
     /** Never throws: a lookup that fails is null, and asked again next time. */
     private fun fetch(title: String, artist: String, durationMs: Long): List<LyricLine>? {
+        val byLrclib = fetchLrclib(title, artist, durationMs)
+        if (!byLrclib.isNullOrEmpty()) return byLrclib
+        // 国内网络下 LRCLIB 常常连不上，或者它没有这首：再问一次网易云的公开歌词接口。
+        return runCatching { fetchNetease(title, artist) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: byLrclib
+    }
+
+    /** 网易云的公开歌词接口（不需要 Key，国内可达）。找不到就 null。 */
+    private fun fetchNetease(title: String, artist: String): List<LyricLine>? {
+        val bare = LyricsPick.bareTitle(title)
+        val first = LyricsPick.firstArtist(artist)
+        val q = java.net.URLEncoder.encode("$bare $first".trim(), "UTF-8")
+        fun call(url: String): String? = runCatching {
+            val request = Request.Builder().url(url)
+                .header("User-Agent", agent)
+                .header("Referer", "https://music.163.com/")
+                .build()
+            http.newCall(request).execute().use { if (it.isSuccessful) it.body.string() else null }
+        }.getOrNull()
+        val searchBody = call("https://music.163.com/api/search/get/web?s=$q&type=1&limit=5") ?: return null
+        val root = runCatching { json.parseToJsonElement(searchBody) as? JsonObject }.getOrNull() ?: return null
+        val songs = (root["result"] as? JsonObject)?.get("songs") as? JsonArray ?: return null
+        val id = songs.mapNotNull { it as? JsonObject }
+            .firstNotNullOfOrNull { (it["id"] as? JsonPrimitive)?.longOrNull } ?: return null
+        val lyricBody = call("https://music.163.com/api/song/lyric?id=$id&lv=1&kv=1&tv=-1") ?: return null
+        val lyricRoot = runCatching { json.parseToJsonElement(lyricBody) as? JsonObject }.getOrNull() ?: return null
+        val lrc = (lyricRoot["lrc"] as? JsonObject)?.get("lyric")?.let { (it as? JsonPrimitive)?.content }
+        if (lrc.isNullOrBlank()) return null
+        val lines = Lrc.parse(lrc)
+        Log.i(TAG, "netease: ${lines.size} lines for $bare")
+        return lines
+    }
+
+    /** LRCLIB 的查询。失败时记下 [failedAt]，一阵子不再试。 */
+    private fun fetchLrclib(title: String, artist: String, durationMs: Long): List<LyricLine>? {
+        // 刚失败过就先不试 LRCLIB；网易云那条路仍然会走。
+        if (System.currentTimeMillis() - failedAt < RESTING_MS) return null
         val started = System.currentTimeMillis()
         return try {
             val first = LyricsPick.firstArtist(artist)
