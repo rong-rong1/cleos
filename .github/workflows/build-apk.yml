@@ -22,7 +22,6 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # 直接用 runner 预装的 Android SDK，手动装组件，避开 setup-android@v3 装 'tools' 失败的坑
       - name: Prepare Android SDK
         run: |
           SDKMGR=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -1)
@@ -31,11 +30,20 @@ jobs:
           yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
           "$SDKMGR" "platforms;android-37" "platform-tools" "build-tools;36.0.0" >/dev/null 2>&1 || true
 
+      - name: Diagnose plugin resolution
+        run: |
+          for u in \
+            "https://repo1.maven.org/maven2/org/jetbrains/kotlin/android/org.jetbrains.kotlin.android.gradle.plugin/2.4.20/org.jetbrains.kotlin.android.gradle.plugin-2.4.20.pom" \
+            "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/android/org.jetbrains.kotlin.android.gradle.plugin/2.4.20/org.jetbrains.kotlin.android.gradle.plugin-2.4.20.pom" \
+            "https://plugins.gradle.org/m2/org/jetbrains/kotlin/android/org.jetbrains.kotlin.android.gradle.plugin/2.4.20/org.jetbrains.kotlin.android.gradle.plugin-2.4.20.pom" ; do
+            echo "$u -> $(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$u")"
+          done
+
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace --info 2>&1 | grep -iE "kotlin.android.gradle.plugin|repo1.maven|repo.maven.apache|plugins.gradle|Could not|status code|Downloading|resolve|BUILD|FAILURE|What went wrong" | head -120
 
       - name: Upload APK
         if: always()
