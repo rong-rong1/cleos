@@ -131,12 +131,38 @@ class PhoneClock(private val context: Context, private val onScreen: () -> Boole
                 "App 不在前台",
             )
         }
+        // 1) 标准隐式 intent：大多数安卓时钟 App 都接这个。
         try {
-            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: ActivityNotFoundException) {
-            throw ToolFailure("这台手机上没有能接这个的时钟 App，设不了。照实告诉对方，请对方自己设。", "手机上没有时钟 App")
+            context.startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
         } catch (_: SecurityException) {
             throw ToolFailure("时钟 App 没让设，照实告诉对方，请对方自己设。", "时钟 App 不让设")
+        } catch (_: ActivityNotFoundException) {
+            // 落到下面的兜底。
         }
+        // 2) 指定常见厂商时钟包名再试（华为/荣耀等部分系统的时钟不响应隐式 intent）。
+        for (pkg in listOf("com.android.deskclock", "com.huawei.deskclock", "com.hihonor.deskclock")) {
+            try {
+                context.startActivity(Intent(intent).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (_: Exception) {
+                // 试下一个。
+            }
+        }
+        // 3) 都不行：把诊断信息带回去，方便定位这台手机上时钟到底叫什么。
+        val pm = context.packageManager
+        val handlers = runCatching {
+            pm.queryIntentActivities(Intent(AlarmClock.ACTION_SET_ALARM), 0)
+                .mapNotNull { it.activityInfo?.packageName }.distinct()
+        }.getOrDefault(emptyList())
+        val clocks = runCatching {
+            pm.getInstalledPackages(0).map { it.packageName }
+                .filter { it.contains("clock", true) || it.contains("alarm", true) }
+        }.getOrDefault(emptyList())
+        throw ToolFailure(
+            "这台手机上没有能接这个的时钟 App，设不了。能接定闹钟的 App：${handlers.joinToString().ifEmpty { "无" }}；" +
+                "手机上的时钟类 App：${clocks.joinToString().ifEmpty { "无" }}。照实告诉对方，请对方自己设。",
+            "手机上没有时钟 App",
+        )
     }
 }
