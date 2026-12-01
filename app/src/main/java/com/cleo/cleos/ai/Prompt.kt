@@ -122,6 +122,7 @@ object Prompt {
         incomingCalls: Boolean = false,
         textReply: Boolean = true,
         instantLetters: Boolean = false,
+        others: String? = null,
     ): String = buildList {
         if (ta.name.isNotBlank()) add("你叫${ta.name.trim()}。")
         if (settings.userName.isNotBlank()) add("和你说话的人叫${settings.userName.trim()}。")
@@ -151,6 +152,7 @@ object Prompt {
             else
                 add("你这位 TA 当前的来电设置：两次至少间隔${IncomingCallRules.intervalText(ta.incomingCallIntervalMinutes)}，最近 24 小时最多 ${IncomingCallRules.dailyMax(ta.incomingCallDailyMax)} 次。旧聊天里的频率说法以此为准。这是上限，不是必须来电的安排；拒绝或未接也计入次数并遵守间隔，实际能否发起以工具结果为准。")
         }
+        others?.let(::add)
     }.joinToString("\n\n")
 
     /**
@@ -261,6 +263,7 @@ object Prompt {
         studyMemory: String = "",
         instantLetters: Boolean = false,
         studyBackground: Boolean = false,
+        others: String? = null,
     ): List<ApiMessage> {
         val withTools = tools.isNotEmpty() || outside.isNotEmpty()
         val attached = if (images) attachedPictures(history) else emptySet()
@@ -324,7 +327,7 @@ object Prompt {
             merged += ApiMessage("user", study)
         }
         val offered = if (sendStickers) stickers.all else emptyList()
-        return listOf(ApiMessage("system", system(settings, ta, tools, memories, now.zone, recap, outside, offered, lore, incomingCalls, textReply = textReply && call == null, instantLetters = instantLetters && call == null))) + merged
+        return listOf(ApiMessage("system", system(settings, ta, tools, memories, now.zone, recap, outside, offered, lore, incomingCalls, textReply = textReply && call == null, instantLetters = instantLetters && call == null, others = others))) + merged
     }
 
     /**

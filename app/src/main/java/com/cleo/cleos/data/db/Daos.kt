@@ -72,6 +72,9 @@ interface ConversationDao {
     @Query("SELECT * FROM conversations WHERE companionId = :companionId ORDER BY updatedAt DESC LIMIT 1")
     suspend fun latestFor(companionId: Long): ConversationEntity?
 
+    @Query("SELECT * FROM conversations ORDER BY updatedAt DESC")
+    suspend fun allRecent(): List<ConversationEntity>
+
     @Query("SELECT id FROM conversations WHERE companionId = :companionId")
     suspend fun idsFor(companionId: Long): List<Long>
 

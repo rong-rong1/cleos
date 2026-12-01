@@ -171,6 +171,13 @@ object ApiPresets {
         ApiPreset("硅基流动", "https://api.siliconflow.cn/v1", "deepseek-ai/DeepSeek-V3"),
         ApiPreset("Kimi", "https://api.moonshot.cn/v1", "moonshot-v1-8k"),
         ApiPreset("OpenRouter", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
+        // Google Gemini 的 OpenAI 兼容端点；Key 在 aistudio.google.com 建。
+        ApiPreset(
+            "Google",
+            "https://generativelanguage.googleapis.com/v1beta/openai",
+            "gemini-2.5-flash",
+            models = listOf("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite", "gemini-2.0-flash"),
+        ),
     )
 
     /** The preset whose address [baseUrl] is, if any. */

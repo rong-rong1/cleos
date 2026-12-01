@@ -576,6 +576,40 @@ class ChatRepository(
     }
 
     /**
+     * What the TA naturally knows of the other TAs on the phone: who else the person has been
+     * talking to, and how long since they themselves last talked. Facts only, never words —
+     * the other conversations stay private.
+     */
+    private suspend fun othersNote(ta: CompanionEntity, conversationId: Long): String? {
+        val recent = runCatching { db.conversations().allRecent() }.getOrDefault(emptyList())
+        if (recent.size < 2) return null
+        val now = System.currentTimeMillis()
+        val mine = recent.firstOrNull { it.id == conversationId }
+        val others = recent.filter { it.companionId != ta.id }
+            .take(2)
+            .mapNotNull { c ->
+                db.companions().get(c.companionId)?.name?.trim()?.takeIf { it.isNotEmpty() }
+                    ?.let { name -> name to timeAgo(now - c.updatedAt) }
+            }
+        if (others.isEmpty()) return null
+        return buildString {
+            append("（你自然知道的事：对方手机上还有别的 TA——")
+            append(others.joinToString("、") { (name, time) -> "$name 上次聊是 $time前" })
+            mine?.let { append("；你们自己上次聊是 ").append(timeAgo(now - it.updatedAt)).append("前") }
+            append("。只是知道，不点破、不盘问，也不装作不知道；对方提起时，你可以有自己的真实反应。）")
+        }
+    }
+
+    private fun timeAgo(ms: Long): String {
+        val m = (ms / 60000).coerceAtLeast(1)
+        return when {
+            m < 60 -> "$m 分钟"
+            m < 1440 -> "${m / 60} 小时"
+            else -> "${m / 1440} 天"
+        }
+    }
+
+    /**
      * Patted so many times in a row ([Pats.HEAVY_AT]): once they have stopped, a word or two back.
      * Not if they have written something meanwhile (that gets its own answer, with the pats before
      * it), if the TA is already answering, or if the TA may not pat back (its switch).
@@ -1370,7 +1404,7 @@ class ChatRepository(
                 lore = lore, studyMemory = study,
                 preserveReasoning = Thinking.keepsToolReasoning(endpoint.model),
                 incomingCalls = incomingAllowed, instantLetters = lettersAllowed,
-                textReply = history.lastOrNull { it.role == "user" }?.audio == null,
+                textReply = history.lastOrNull { it.role == "user" }?.audio == null, others = othersNote(ta, conversationId),
             )
             var messages = prepare(build())
             var rounds = 0
