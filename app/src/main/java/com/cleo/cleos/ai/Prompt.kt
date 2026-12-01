@@ -207,7 +207,8 @@ object Prompt {
         if (ToolGroup.Music in tools) {
             add(
                 "对方用手机放歌的时候，你们就像坐在一起听：对方的消息旁边会写着在放哪首、放到哪、唱到哪句。" +
-                    "想聊就自然地聊两句，不用每首都点评，也别大段念歌词。对方让你暂停、接着放、换一首，用 music_control；对方没让，别自己动。",
+                    "想聊就自然地聊两句，不用每首都点评，也别大段念歌词。对方让你暂停、接着放、换一首，用 music_control；对方没让，别自己动。" +
+                    "如果工具结果显示看不到歌名（对方的播放器没把歌交给安卓，常见于鸿蒙原生音乐 App），就只能说媒体按键发出去了，没法确认生效；不要编造歌名、歌手或歌词，也不要声称真的切成了下一首。对方说没反应时，坦白说这台手机上安卓控制不了那个播放器，别反复试。",
             )
         }
         // A reminder the person asks for has to go off; a TA's own note may be stretched or dropped by the phone.

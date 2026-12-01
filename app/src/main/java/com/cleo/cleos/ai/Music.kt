@@ -165,19 +165,19 @@ object MusicText {
         else -> null
     }
 
-    /** 读不到歌（鸿蒙原生播放器）时的盲控：只知道命令发出去了。 */
+    /** 读不到歌（鸿蒙原生播放器）时的盲控：只知道命令发出去了，没法确认生效。 */
     fun blind(action: MusicAction): String = when (action) {
-        MusicAction.Pause -> "按了暂停。这台手机的播放器没把歌交给安卓，看不到歌名，但媒体按键发出去了。"
-        MusicAction.Play -> "按了播放。"
-        MusicAction.Next -> "切了下一首。看不到歌名（播放器没把歌交给安卓），但媒体按键发出去了。"
-        MusicAction.Previous -> "切了上一首。"
+        MusicAction.Pause -> "媒体按键（暂停）发出去了。这台手机的播放器没把歌交给安卓，看不到歌名，也没法确认真的停了。"
+        MusicAction.Play -> "媒体按键（播放）发出去了。这台手机的播放器没把歌交给安卓，看不到歌名，也没法确认真的响了。"
+        MusicAction.Next -> "媒体按键（下一首）发出去了。这台手机的播放器没把歌交给安卓，看不到歌名，也没法确认真的换了。"
+        MusicAction.Previous -> "媒体按键（上一首）发出去了。这台手机的播放器没把歌交给安卓，看不到歌名，也没法确认真的换了。"
     }
 
     fun blindNote(action: MusicAction): String = when (action) {
-        MusicAction.Pause -> "按了暂停"
-        MusicAction.Play -> "按了播放"
-        MusicAction.Next -> "切了下一首"
-        MusicAction.Previous -> "切了上一首"
+        MusicAction.Pause -> "按了暂停键"
+        MusicAction.Play -> "按了播放键"
+        MusicAction.Next -> "按了下一首键"
+        MusicAction.Previous -> "按了上一首键"
     }
 
     /** What the model is told once it is done, [after] being what plays then. */
@@ -249,11 +249,19 @@ class PhoneMusic(private val context: Context) : MusicSource {
             MusicAction.Next -> KeyEvent.KEYCODE_MEDIA_NEXT
             MusicAction.Previous -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
         }
-        return runCatching {
+        var sent = false
+        runCatching {
             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            sent = true
+        }
+        // 老式播放器只听广播（ACTION_MEDIA_BUTTON），一并发一次；鸿蒙原生播放器两者都可能不接。
+        val broadcast = runCatching {
+            context.sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, code)))
+            context.sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_UP, code)))
             true
         }.getOrDefault(false)
+        return sent || broadcast
     }
 
     /**

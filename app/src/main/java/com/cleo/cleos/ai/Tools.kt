@@ -634,6 +634,7 @@ object ToolSpecs {
         commentFeed,
         searchPhotos,
         sharePhoto,
+        askUser,
     )
     val byName = all.associateBy { it.name }
 
@@ -755,7 +756,7 @@ class ToolBox(
             ?: return ToolOutcome("没有叫 ${call.name} 的工具。", "想用的工具不存在：${call.name}")
         // A quiet tool's failures leave no line either: "记一笔没成" would say there was something to note.
         fun failed(result: String, why: String) = ToolOutcome(result, if (spec.name in ToolSpecs.quiet) "" else "${spec.action}没成：$why")
-        if (spec.groups.none { it in settings.tools }) return failed("对方在设置里关掉了这项功能，现在用不了。", "设置里关着")
+        if (spec.groups.isNotEmpty() && spec.groups.none { it in settings.tools }) return failed("对方在设置里关掉了这项功能，现在用不了。", "设置里关着")
         val args = ToolArgs.parse(call.arguments) ?: return failed("参数不是合法的 JSON 对象，按参数说明重新调用。", "参数写错了")
         // From the same clock as every "now" in here, not the wall clock beside it.
         val today = Instant.ofEpochMilli(clock()).atZone(zone()).toLocalDate()
