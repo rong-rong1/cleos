@@ -43,6 +43,21 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- 闹钟/计时：向系统登记要调起手机自带的时钟 App。
+             安卓 11+ 只声明 SET_ALARM 权限还不够，必须在 queries 里登记这些 intent，
+             否则 startActivity(ACTION_SET_ALARM/SET_TIMER) 会被系统拦下（ActivityNotFound）。 -->
+        <intent>
+            <action android:name="android.intent.action.SET_ALARM" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SET_TIMER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SHOW_ALARMS" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SHOW_TIMERS" />
+        </intent>
     </queries>
 
     <application
