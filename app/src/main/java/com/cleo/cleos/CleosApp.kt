@@ -329,6 +329,17 @@ class AppContainer(context: Context) {
             favorites.prune()
             // What a TA brought from another app used to sit in their persona; it moves into their memory, once.
             PersonaMemory.migrate(db, System.currentTimeMillis())
+            // 一次性：让现有的 TA 都能自己来找人（久没聊就主动来，每天最多几次）。
+            runCatching {
+                val boot = getSharedPreferences("cleos_boot", android.content.Context.MODE_PRIVATE)
+                if (!boot.getBoolean("free_topic_defaulted", false)) {
+                    db.companions().all().forEach { ta ->
+                        if (!ta.freeTopicEnabled)
+                            db.companions().update(ta.copy(freeTopicEnabled = true, freeTopicLevel = 0))
+                    }
+                    boot.edit().putBoolean("free_topic_defaulted", true).apply()
+                }
+            }
             // A call the app was stopped in the middle of ended there.
             incomingCalls.restored()
             chat.closeOpenCalls()

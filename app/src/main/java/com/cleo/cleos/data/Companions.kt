@@ -46,6 +46,8 @@ class Companions(
                     avatarEmoji = legacy.avatarEmoji,
                     knownSince = legacy.knownSince,
                     createdAt = System.currentTimeMillis(),
+                    freeTopicEnabled = true,
+                    freeTopicLevel = 0,
                 ),
             )
             secrets.adoptLegacyKey(legacy.baseUrl)
@@ -82,6 +84,8 @@ class Companions(
                 spokenApiBaseUrl = from.spokenApiBaseUrl,
                 spokenApiModel = from.spokenApiModel,
                 createdAt = System.currentTimeMillis(),
+                freeTopicEnabled = true,
+                freeTopicLevel = 0,
             ),
         )
         select(id)

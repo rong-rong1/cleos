@@ -493,10 +493,24 @@ class ChatRepository(
             val lastAt = db.messages().lastActivityFor(ta.id)
             if (lastAt != null && now - lastAt < 60_000L) continue
             noticedOthers[ta.id] = now
+            // 用户明确允许告诉它聊了什么：最近几条，截短，只给内容。
+            val gist = runCatching { db.messages().newest(conversationId, 6) }.getOrDefault(emptyList())
+                .reversed()
+                .filter { it.role == "user" || it.role == "assistant" }
+                .mapNotNull { m ->
+                    val text = com.cleo.cleos.data.StickerText.plain(m.content).trim().take(120)
+                    text.takeIf { it.isNotEmpty() }?.let { (if (m.role == "user") "他：" else "$who：") + it }
+                }
+                .takeLast(4)
+                .joinToString("\n")
             runCatching {
                 wake(
                     target.id,
-                    instruction = "对方这会儿在「$who」那边聊天，没在和你说话。你可以主动说一句——比如带点在意地问问他在忙什么、聊什么聊得这么起劲，或者就一句随口的招呼；不想说就回 SKIP。这次是你自己冒出来的念头，一两句就好。",
+                    instruction = buildString {
+                        append("对方这会儿在「$who」那边聊天，没在和你说话。")
+                        if (gist.isNotBlank()) append("他们刚说的：\n").append(gist).append("\n")
+                        append("你可以主动说一句——带着点在意地问问，或者接一句你自己的反应；不想说就回 SKIP。这次是你自己冒出来的念头，一两句就好。")
+                    },
                     followUp = true,
                     source = com.cleo.cleos.data.db.WakeActivityEntity.NOTE,
                 )
