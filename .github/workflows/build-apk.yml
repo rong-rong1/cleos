@@ -1,6 +1,5 @@
 name: Build Debug APK
 
-# 手动触发，或每次推送 main 分支时自动编译
 on:
   workflow_dispatch:
   push:
@@ -10,6 +9,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -20,13 +22,14 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept licenses & install SDK platform 37
+      # 直接用 runner 预装的 Android SDK，手动装组件，避开 setup-android@v3 装 'tools' 失败的坑
+      - name: Prepare Android SDK
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platforms;android-37" > /dev/null 2>&1 || true
+          SDKMGR=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -1)
+          echo "Using sdkmanager: $SDKMGR"
+          echo "$(dirname "$SDKMGR")" >> "$GITHUB_PATH"
+          yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
+          "$SDKMGR" "platforms;android-37" "platform-tools" "build-tools;36.0.0" >/dev/null 2>&1 || true
 
       - name: Make gradlew executable
         run: chmod +x ./gradlew
