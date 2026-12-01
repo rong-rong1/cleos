@@ -26,8 +26,8 @@ android {
         applicationId = "com.cleo.cleos"
         minSdk = 29
         targetSdk = 36
-        versionCode = 319
-        versionName = "0.42.25-r15"
+        versionCode = 320
+        versionName = "0.42.25-r16"
     }
 
     signingConfigs {
@@ -39,10 +39,22 @@ android {
                 keyPassword = keystoreProps.getProperty("keyPassword")
             }
         }
+        // 仓库里带着一把固定的调试密钥（keystore/cleos-debug.keystore）：
+        // CI 和本地都用它，签名不会因为缓存过期、keystore 自动生成而变，升级时能直接覆盖安装。
+        val fixedStore = rootProject.file("keystore/cleos-debug.keystore")
+        if (fixedStore.exists()) {
+            create("fixed") {
+                storeFile = fixedStore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+                storeType = "PKCS12"
+            }
+        }
     }
 
     buildTypes {
-        val cleo = signingConfigs.findByName("cleo")
+        val cleo = signingConfigs.findByName("cleo") ?: signingConfigs.findByName("fixed")
         // Debug and release are signed with the same key on purpose. Android refuses to
         // install an update signed by a different key, and the only way past that refusal
         // is uninstalling, which wipes the app's data. With one key there is no refusal.
