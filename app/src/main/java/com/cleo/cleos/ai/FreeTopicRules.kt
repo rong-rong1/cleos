@@ -27,8 +27,13 @@ object FreeTopicRules {
         return resume
     }
 
+    /** 深夜：对方多半该睡了，这时候主动开口，更容易是一句关心作息的话。 */
+    fun lateNight(t: ZonedDateTime): Boolean = t.hour >= 23 || t.hour < 3
+
     fun next(now: ZonedDateTime, level: Level, on: Boolean, start: Int, end: Int, fraction: Double): Long {
-        val minutes = (level.minMinutes + (level.maxMinutes - level.minMinutes) * fraction.coerceIn(0.0, 1.0)).toLong()
+        // 深夜把下一次提前：4–6 小时的空档会错过这个点，二十分钟左右就能轮到一次。
+        val minutes = if (lateNight(now)) 20L + (30 * fraction.coerceIn(0.0, 1.0)).toLong()
+        else (level.minMinutes + (level.maxMinutes - level.minMinutes) * fraction.coerceIn(0.0, 1.0)).toLong()
         return outsideQuiet(now.plusMinutes(minutes), on, start, end).toInstant().toEpochMilli()
     }
 

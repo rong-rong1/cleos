@@ -96,7 +96,8 @@ class FreeTopics(
             if (expected != null && state?.nextAt != expected) return@withTransaction null
             val current = now()
             val level = FreeTopicRules.level(ta.freeTopicLevel)
-            val exhausted = state?.attemptDay == current.toLocalDate().toEpochDay() && state.attempts >= level.dailyMax
+            val maximum = if (FreeTopicRules.lateNight(current)) level.dailyMax + 1 else level.dailyMax
+            val exhausted = state?.attemptDay == current.toLocalDate().toEpochDay() && state.attempts >= maximum
             val at = FreeTopicRules.planned(current, level,
                 minutes ?: (level.minMinutes..level.maxMinutes).random(), ta.freeTopicQuietOn, start(ta), end(ta), exhausted)
             if (!plans.current(conversationId, revision)) return@withTransaction null
@@ -148,6 +149,8 @@ class FreeTopics(
         val stamp = now.toInstant().toEpochMilli()
         if (stamp < state.nextAt) return state.nextAt
         val level = FreeTopicRules.level(ta.freeTopicLevel)
+        // 深夜多给一次机会：这时候的一句关心比白天的闲聊更难得。
+        val maximum = if (FreeTopicRules.lateNight(now)) level.dailyMax + 1 else level.dailyMax
         val day = now.toLocalDate().toEpochDay()
         val attempts = if (state.attemptDay == day) state.attempts else 0
         val conversations = db.conversations().idsFor(id).toSet()
@@ -156,8 +159,8 @@ class FreeTopics(
         val reason = FreeTopicRules.held(true, FreeTopicRules.quiet(now, ta.freeTopicQuietOn, start(ta), end(ta)),
             conversations.any { chat.busy(it) || chat.isTyping(it) },
             if (lastUser == null) null else db.messages().lastActivityFor(id), stamp,
-            db.wakes().sentSince(id, lastUser ?: 0L), attempts, level.dailyMax)
-        val next = if (attempts >= level.dailyMax) {
+            db.wakes().sentSince(id, lastUser ?: 0L), attempts, maximum)
+        val next = if (attempts >= maximum) {
             FreeTopicRules.outsideQuiet(now.plusDays(1).withHour(8).withMinute(0).withSecond(0).withNano(0),
                 ta.freeTopicQuietOn, start(ta), end(ta)).toInstant().toEpochMilli()
         } else next(ta, now)
@@ -170,13 +173,17 @@ class FreeTopics(
             return db.freeTopics().get(id)?.nextAt
         }
         // Reserve the next slot and charge this consideration before starting a request.
-        if (db.freeTopics().claim(id, state.nextAt, next, day, level.dailyMax) != 1)
+        if (db.freeTopics().claim(id, state.nextAt, next, day, maximum) != 1)
             return db.freeTopics().get(id)?.nextAt
         val mine = Active(target, conversations)
         if (active.putIfAbsent(id, mine) != null) return next
         try {
             val wakeRevision = plans.invalidate(target)
-            val result = chat.wake(target, FreeTopicRules.instruction + "\n本次可选择 ${FreeTopicRules.intervalText(level)} 后再看看。", followUp = true, source = com.cleo.cleos.data.db.WakeActivityEntity.FREE, allowed = {
+            // 深夜的时候多给一句：这会儿开口，关心作息最自然。
+            val lateHint = if (FreeTopicRules.lateNight(now()))
+                "\n现在是深夜（${now().hour} 点），对方还没睡。如果你在意对方的作息，可以说一句催睡、关心的话；也可以只是安静地陪一句。不要说“你很久没理我”这类催促。"
+            else ""
+            val result = chat.wake(target, FreeTopicRules.instruction + lateHint + "\n本次可选择 ${FreeTopicRules.intervalText(level)} 后再看看。", followUp = true, source = com.cleo.cleos.data.db.WakeActivityEntity.FREE, allowed = {
                 val current = db.companions().get(id)
                 current != null && current.freeTopicEnabled && db.freeTopics().get(id)?.nextAt == next &&
                     !FreeTopicRules.quiet(now(), current.freeTopicQuietOn, start(current), end(current)) &&
