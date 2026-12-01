@@ -60,7 +60,7 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace --info 2>&1 | grep -iE "kotlin.android.gradle.plugin|repo1.maven|repo.maven.apache|plugins.gradle|Could not|status code|Downloading|resolve|BUILD|FAILURE|What went wrong" | head -120
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK
         if: always()
