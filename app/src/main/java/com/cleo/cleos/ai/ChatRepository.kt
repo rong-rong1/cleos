@@ -594,7 +594,7 @@ class ChatRepository(
         if (others.isEmpty()) return null
         return buildString {
             append("（你自然知道的事：对方手机上还有别的 TA——")
-            append(others.joinToString("、") { (name, time) -> "$name 上次聊是 $time前" })
+            append(others.joinToString("、") { (name, time) -> "$name 上次聊是 ${time}前" })
             mine?.let { append("；你们自己上次聊是 ").append(timeAgo(now - it.updatedAt)).append("前") }
             append("。只是知道，不点破、不盘问，也不装作不知道；对方提起时，你可以有自己的真实反应。）")
         }
@@ -1399,12 +1399,14 @@ class ChatRepository(
             val heard = if (ToolGroup.Music in s.tools) runCatching { listening() }.getOrNull() else null
             val (stickers, sendStickers) = stickersFor(s)
             val calls = callsOutside(history)
+            // Who else the person has been talking to, and how long since they last talked here.
+            val others = othersNote(ta, conversationId)
             fun build() = Prompt.messages(
                 s, ta, history, now, groups, withImages, memories, recap, outside, due.map { it.what }, heard, stickers, sendStickers, calls = calls,
                 lore = lore, studyMemory = study,
                 preserveReasoning = Thinking.keepsToolReasoning(endpoint.model),
                 incomingCalls = incomingAllowed, instantLetters = lettersAllowed,
-                textReply = history.lastOrNull { it.role == "user" }?.audio == null, others = othersNote(ta, conversationId),
+                textReply = history.lastOrNull { it.role == "user" }?.audio == null, others = others,
             )
             var messages = prepare(build())
             var rounds = 0

@@ -16,6 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -881,7 +882,6 @@ class ToolBox(
         return ToolOutcome("闹钟定好了：$at$what。到点手机会响铃，在通知或响铃页里贪睡、关掉都行。", "定了闹钟：$at$what")
     }
 
-,
     private suspend fun askUser(a: JsonObject, conversationId: Long): ToolOutcome {
         val question = ToolArgs.text(a, "question")?.trim()?.take(200)
             ?: throw ToolFailure("缺少 question：要问对方什么。", "没问什么")
