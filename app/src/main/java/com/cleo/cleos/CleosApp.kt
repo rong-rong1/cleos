@@ -331,9 +331,9 @@ class AppContainer(context: Context) {
             PersonaMemory.migrate(db, System.currentTimeMillis())
             // 一次性：让现有的 TA 都能自己来找人（久没聊就主动来，每天最多几次）。
             runCatching {
-                val boot = getSharedPreferences("cleos_boot", android.content.Context.MODE_PRIVATE)
+                val boot = context.getSharedPreferences("cleos_boot", android.content.Context.MODE_PRIVATE)
                 if (!boot.getBoolean("free_topic_defaulted", false)) {
-                    db.companions().all().forEach { ta ->
+                    db.companions().all().forEach { ta: com.cleo.cleos.data.db.CompanionEntity ->
                         if (!ta.freeTopicEnabled)
                             db.companions().update(ta.copy(freeTopicEnabled = true, freeTopicLevel = 0))
                     }
