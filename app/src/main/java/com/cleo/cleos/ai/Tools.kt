@@ -819,7 +819,14 @@ class ToolBox(
             ?: throw ToolFailure("action 只能是 pause、play、next、previous 里的一个。", "没说要怎么切")
         val before = phone.now() ?: throw ToolFailure("对方手机上现在没有在放的音乐。", "没在放歌")
         phone.control(action)
-        val after = settled(phone, before, action)
+        var after = settled(phone, before, action)
+        // 会话能读到、但有的播放器（精简版、鸿蒙兼容层里的）不响应会话控制：切歌没换成就补一次
+        // 系统媒体按键（跟耳机线控同一套）。
+        if ((action == MusicAction.Next || action == MusicAction.Previous) &&
+            (after == null || after.song == before.song) && phone.key(action)
+        ) {
+            after = settled(phone, before, action)
+        }
         return ToolOutcome(MusicText.done(action, before, after), MusicText.note(action, before, after))
     }
 

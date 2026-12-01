@@ -328,6 +328,15 @@ internal fun AbilitiesPage(vm: SettingsViewModel, onOpenVoice: () -> Unit) {
                 }
             }
         }
+        if (on(ToolGroup.Music) && musicAllowed) {
+            var diag by remember { mutableStateOf(PhoneMusic.diagnose(context)) }
+            Under {
+                Text(diag, color = palette.contentSecondary, fontSize = 11.sp, lineHeight = 16.sp)
+            }
+            Under {
+                Chip("重新检查", selected = false) { diag = PhoneMusic.diagnose(context) }
+            }
+        }
         RowDivider(inset = 0.dp)
         ExplainedSwitch("换自己的头像", "用你发来的图或表情换头像", null, on(ToolGroup.Avatar)) { vm.setTool(ToolGroup.Avatar, it) }
     }

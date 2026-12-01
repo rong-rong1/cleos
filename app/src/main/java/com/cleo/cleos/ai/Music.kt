@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -16,6 +17,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import android.view.KeyEvent
 import androidx.core.app.NotificationManagerCompat
 import com.cleo.cleos.NowPlayingListener
 import kotlinx.coroutines.channels.awaitClose
@@ -69,6 +71,9 @@ interface MusicSource {
 
     /** Throws [ToolFailure] when there is nothing to control. */
     fun control(action: MusicAction)
+
+    /** 不走会话，直接发系统媒体按键（跟耳机线控一样）。会话切不动时兜底用；默认不支持。 */
+    fun key(action: MusicAction): Boolean = false
 }
 
 /**
@@ -97,7 +102,30 @@ object MusicApps {
         "com.soundcloud.android", "deezer.android.app", "com.aspiro.tidal", "com.metrolist.music",
     )
 
-    fun counts(player: String): Boolean = player in known
+    /**
+     * 放视频、短视频的 App：它们也向系统报告「在放什么」，但那是视频标题和 UP 主，
+     * 不是歌。绝不当作音乐。
+     */
+    private val video = setOf(
+        "com.ss.android.ugc.aweme", "com.ss.android.ugc.aweme.lite", "com.ss.android.ugc.live",
+        "tv.danmaku.bili", "com.bilibili.app.in", "com.bilibili.app.bilibili",
+        "com.smile.gifmaker", "com.kuaishou.nebula", "com.sina.weibo",
+        "com.google.android.youtube", "com.tencent.weishi", "com.xingin.xhs",
+        "com.tencent.qqlive", "com.qiyi.video", "com.youku.phone",
+    )
+
+    /** 包名里带这些字样的也当音乐（白名单没列到的新播放器、改名的概念版等）。 */
+    private val hints = listOf(
+        "music", "kugou", "qqmusic", "cloudmusic", "kuwo", "netease",
+        "spotify", "ting", "yinyue", "audioplayer", "musicolet",
+    )
+
+    fun counts(player: String): Boolean {
+        if (player in video) return false
+        if (player in known) return true
+        val p = player.lowercase()
+        return hints.any { p.contains(it) }
+    }
 }
 
 /** What the TA reads about the music, and what music_control says back. */
@@ -193,6 +221,24 @@ class PhoneMusic(private val context: Context) : MusicSource {
             MusicAction.Next -> t.skipToNext()
             MusicAction.Previous -> t.skipToPrevious()
         }
+    }
+
+    /**
+     * 不走会话，直接发系统媒体按键（跟耳机线控同一套）。会话能读到、但切不动的播放器
+     * （有的精简版、鸿蒙兼容层里的）用这个兜底。
+     */
+    override fun key(action: MusicAction): Boolean {
+        val am = context.getSystemService(AudioManager::class.java) ?: return false
+        val code = when (action) {
+            MusicAction.Pause, MusicAction.Play -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            MusicAction.Next -> KeyEvent.KEYCODE_MEDIA_NEXT
+            MusicAction.Previous -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+        }
+        return runCatching {
+            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            true
+        }.getOrDefault(false)
     }
 
     /**
@@ -355,6 +401,34 @@ class PhoneMusic(private val context: Context) : MusicSource {
         private const val TEST_PLAYER = "com.cleo.testplayer"
 
         fun allowed(context: Context): Boolean = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
+
+        /**
+         * 设置页「一起听歌」下面的诊断：把「通知使用权开没开 / 系统给了几个会话 / 每个是谁、
+         * 认不认 / 在放什么」一次说清，方便定位手机上的问题。
+         */
+        fun diagnose(context: Context): String {
+            if (!allowed(context)) return "通知使用权：未开（要在这里把 Cleos 的开关打开）"
+            val manager = context.getSystemService(MediaSessionManager::class.java)
+                ?: return "这台手机没有媒体会话服务"
+            val listener = ComponentName(context, NowPlayingListener::class.java)
+            val sessions = runCatching { manager.getActiveSessions(listener) }
+                .getOrElse { return "读媒体会话失败：${it.javaClass.simpleName}${it.message?.let { m -> "：$m" }.orEmpty()}" }
+            if (sessions.isEmpty()) {
+                return "通知使用权：已开\n系统里的媒体会话：0 个\n（播放器没在放，或系统没把它的会话交给安卓）"
+            }
+            return buildString {
+                append("通知使用权：已开\n系统里的媒体会话：").append(sessions.size).append(" 个\n")
+                sessions.forEach { c ->
+                    val mark = if (MusicApps.counts(c.packageName)) "✓" else "✗"
+                    val title = c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
+                    val state = c.playbackState?.state
+                    append("· ").append(mark).append(' ').append(c.packageName)
+                    if (title.isNotBlank()) append("《").append(title).append('》')
+                    if (state != null) append(" 状态").append(state)
+                    append('\n')
+                }
+            }.trimEnd()
+        }
 
         /**
          * Straight to Cleos's own switch where the phone has that page (Android 11 on), else the
