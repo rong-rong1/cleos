@@ -47,6 +47,8 @@ data class CompanionEntity(
     @ColumnInfo(defaultValue = "'limited'") val incomingCallMode: String = "limited",
     @ColumnInfo(defaultValue = "'requested'") val instantLetterMode: String = "requested",
     @ColumnInfo(defaultValue = "1") val freeTopicLevel: Int = 1,
+    /** 能看到对方在和别的 TA 聊什么（每位 TA 可单独关掉）。 */
+    @ColumnInfo(defaultValue = "1") val seesOtherChats: Boolean = true,
     @ColumnInfo(defaultValue = "1") val freeTopicQuietOn: Boolean = true,
     @ColumnInfo(defaultValue = "1380") val freeTopicQuietStart: Int = 1380,
     @ColumnInfo(defaultValue = "480") val freeTopicQuietEnd: Int = 480,

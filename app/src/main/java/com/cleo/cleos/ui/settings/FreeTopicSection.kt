@@ -106,6 +106,11 @@ internal fun FreeTopicSection(vm: SettingsViewModel) {
             }
         }
     }
+    Section("知道你在和谁聊") {
+        ExplainedSwitch("知道你在和别的 TA 聊", "能感知你和其他 TA 的对话",
+            "默认开启。开启后，这位 TA 会知道你最近在和别的 TA 聊些什么（只给几句摘要，不给全部内容）；你去找别人时，它也可能主动来问一句。关掉后，它对别的对话一无所知，也不会因此来找你。每位 TA 单独设置。",
+            vm.seesOtherChats) { vm.setSeesOtherChats(it) }
+    }
 }
 
 /** Compact choices save immediately for this screen's TA. */

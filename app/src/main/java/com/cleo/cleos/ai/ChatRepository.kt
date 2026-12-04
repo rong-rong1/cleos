@@ -486,7 +486,7 @@ class ChatRepository(
         val now = System.currentTimeMillis()
         val who = db.companions().get(mine.companionId)?.name?.trim().orEmpty().ifBlank { "另一个 TA" }
         for (ta in db.companions().all()) {
-            if (ta.id == mine.companionId || !ta.proactive) continue
+            if (ta.id == mine.companionId || !ta.proactive || !ta.seesOtherChats) continue
             if (now - (noticedOthers[ta.id] ?: 0L) < NOTICE_GAP_MS) continue
             val target = db.conversations().latestFor(ta.id) ?: run {
                 // 还从没和这位聊过：给它开一个会话，它才有地方来说话。
@@ -637,6 +637,8 @@ class ChatRepository(
      * the other conversations stay private.
      */
     private suspend fun othersNote(ta: CompanionEntity, conversationId: Long): String? {
+        // 这位 TA 关掉了「知道你在和谁聊」：它对别的对话一无所知。
+        if (!ta.seesOtherChats) return null
         val recent = runCatching { db.conversations().allRecent() }.getOrDefault(emptyList())
         if (recent.size < 2) return null
         val now = System.currentTimeMillis()

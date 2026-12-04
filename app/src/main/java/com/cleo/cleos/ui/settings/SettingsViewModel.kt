@@ -90,6 +90,8 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     var followUpEnabled by mutableStateOf(false)
     var followUpDelaySeconds by mutableStateOf(60)
     var freeTopicEnabled by mutableStateOf(false)
+    var seesOtherChats by mutableStateOf(true)
+        private set
     var incomingCallsEnabled by mutableStateOf(false)
         private set
     var incomingCallMode by mutableStateOf(com.cleo.cleos.ai.IncomingCallRules.LIMITED)
@@ -302,6 +304,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         followUpEnabled = ta.followUpEnabled
         followUpDelaySeconds = com.cleo.cleos.ai.FollowUpRules.seconds(ta.followUpDelaySeconds)
         freeTopicEnabled = ta.freeTopicEnabled
+        seesOtherChats = ta.seesOtherChats
         incomingCallsEnabled = ta.incomingCallsEnabled
         incomingCallMode = com.cleo.cleos.ai.IncomingCallRules.mode(ta.incomingCallMode)
         instantLetterMode = com.cleo.cleos.ai.InstantLetterRules.mode(ta.instantLetterMode)
@@ -629,6 +632,11 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setFreeTopic(on: Boolean) {
         freeTopicEnabled = on
         changeFreeTopic { it.copy(freeTopicEnabled = on) }
+    }
+
+    fun setSeesOtherChats(on: Boolean) {
+        seesOtherChats = on
+        changeFreeTopic { it.copy(seesOtherChats = on) }
     }
     fun setIncomingCalls(on: Boolean) {
         incomingCallsEnabled=on
