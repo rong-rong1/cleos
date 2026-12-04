@@ -634,7 +634,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         changeFreeTopic { it.copy(freeTopicEnabled = on) }
     }
 
-    fun setSeesOtherChats(on: Boolean) {
+    fun chooseSeesOtherChats(on: Boolean) {
         seesOtherChats = on
         changeFreeTopic { it.copy(seesOtherChats = on) }
     }
