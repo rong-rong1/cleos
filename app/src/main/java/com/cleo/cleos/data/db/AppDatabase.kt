@@ -219,17 +219,33 @@ abstract class AppDatabase : RoomDatabase() {
     }
 
     companion object {
+        /** 列已经在表里就不再 ADD，免得重复加列直接崩。 */
+        private fun SupportSQLiteDatabase.hasColumn(table: String, column: String): Boolean {
+            var found = false
+            query("PRAGMA table_info($table)").use { cursor ->
+                val name = cursor.getColumnIndex("name")
+                while (cursor.moveToNext()) {
+                    if (name >= 0 && cursor.getString(name) == column) { found = true; break }
+                }
+            }
+            return found
+        }
+
         /** 每位 TA 是否能感知别的对话。 */
         val MIGRATION_73_74 = object : androidx.room.migration.Migration(73, 74) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE companions ADD COLUMN seesOtherChats INTEGER NOT NULL DEFAULT 1")
+                if (!db.hasColumn("companions", "seesOtherChats")) {
+                    db.execSQL("ALTER TABLE companions ADD COLUMN seesOtherChats INTEGER NOT NULL DEFAULT 1")
+                }
             }
         }
 
         /** 消息里带的文件。 */
         val MIGRATION_74_75 = object : androidx.room.migration.Migration(74, 75) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE messages ADD COLUMN files TEXT")
+                if (!db.hasColumn("messages", "files")) {
+                    db.execSQL("ALTER TABLE messages ADD COLUMN files TEXT")
+                }
             }
         }
     }
