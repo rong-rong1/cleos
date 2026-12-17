@@ -12,6 +12,8 @@ import com.cleo.cleos.data.MessageEdits
 import com.cleo.cleos.data.MessageImageCopies
 import androidx.room.withTransaction
 import com.cleo.cleos.data.MessageAudios
+import com.cleo.cleos.data.MessageFile
+import com.cleo.cleos.data.MessageFiles
 import com.cleo.cleos.data.MessageImage
 import com.cleo.cleos.data.MessageImages
 import com.cleo.cleos.data.MessageQuote
