@@ -55,6 +55,7 @@ class CleosApp : Application() {
         super.onCreate()
         // Before anything that could fail: a crash while the rest is set up is kept too.
         CrashLog.install(this)
+        CrashLog.export(this)
         container = AppContainer(this)
         container.notifier.channels()
     }

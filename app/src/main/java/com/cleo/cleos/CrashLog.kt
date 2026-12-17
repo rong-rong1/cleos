@@ -1,7 +1,10 @@
 package com.cleo.cleos
 
+import android.content.ContentValues
 import android.content.Context
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -49,6 +52,30 @@ object CrashLog {
             val file = File(app.filesDir, NOTE_FILE)
             val before = file.takeIf { it.exists() }?.readText().orEmpty()
             file.writeText((before + describe(app, Thread.currentThread(), error, "后台出错")).takeLast(NOTES_MAX))
+        }
+    }
+
+    /**
+     * 把上次的闪退/后台出错写到"下载"里，名字 cleos-crash.txt。
+     * 打不开设置页时也能从文件管理器拿到它，发给别人看。
+     */
+    fun export(context: Context) {
+        val app = context.applicationContext
+        val text = buildString {
+            read(app)?.takeIf { it.isNotBlank() }?.let { append("=== 闪退 ===\n").append(it).append("\n\n") }
+            readNote(app)?.takeIf { it.isNotBlank() }?.let { append("=== 后台出错 ===\n").append(it) }
+        }
+        if (text.isBlank()) return
+        runCatching {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@runCatching
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, "cleos-crash.txt")
+                put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            }
+            val resolver = app.contentResolver
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching
+            resolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
         }
     }
 
