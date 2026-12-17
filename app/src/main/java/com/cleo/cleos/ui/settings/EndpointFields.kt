@@ -125,7 +125,8 @@ class EndpointFields(private val c: AppContainer, private val scope: CoroutineSc
     }
 
     fun applyPreset(p: ApiPreset) {
-        baseUrl = p.baseUrl
+        // 有的服务（Google）很多人走自己的中转地址：只换模型，地址保持原样。
+        if (p.fillAddress) baseUrl = p.baseUrl
         model = p.defaultModel
         keyInput = ""
         profileMessage = null

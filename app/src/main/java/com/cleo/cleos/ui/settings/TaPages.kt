@@ -184,7 +184,7 @@ internal fun ModelPage(vm: SettingsViewModel) {
 private fun ServiceChips(fields: EndpointFields) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ApiPresets.all.forEach { p ->
-            Chip(p.name, selected = fields.baseUrl.trimEnd('/') == p.baseUrl) { fields.applyPreset(p) }
+            Chip(p.name, selected = fields.baseUrl.trimEnd('/') == p.baseUrl || (!p.fillAddress && fields.model in p.models)) { fields.applyPreset(p) }
         }
     }
 }

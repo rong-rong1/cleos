@@ -148,8 +148,12 @@ data class LegacyTa(
     val knownSince: Long?,
 )
 
-/** [models]: for a service whose API lists none, the ones it is known to have, to pick from. */
-data class ApiPreset(val name: String, val baseUrl: String, val defaultModel: String, val models: List<String> = emptyList())
+/**
+ * [models]: for a service whose API lists none, the ones it is known to have, to pick from.
+ * [fillAddress]: false for a service people often reach through their own proxy, so picking
+ * it leaves whatever address is in the field alone.
+ */
+data class ApiPreset(val name: String, val baseUrl: String, val defaultModel: String, val models: List<String> = emptyList(), val fillAddress: Boolean = true)
 
 /** Starting points only; the settings screen can list what an endpoint really serves. */
 object ApiPresets {
@@ -172,11 +176,13 @@ object ApiPresets {
         ApiPreset("Kimi", "https://api.moonshot.cn/v1", "moonshot-v1-8k"),
         ApiPreset("OpenRouter", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
         // Google Gemini 的 OpenAI 兼容端点；Key 在 aistudio.google.com 建。
+        // 地址不自动填：很多人走自己的中转地址，点它只换模型，地址留着自己写。
         ApiPreset(
             "Google",
             "https://generativelanguage.googleapis.com/v1beta/openai",
             "gemini-2.5-flash",
             models = listOf("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite", "gemini-2.0-flash"),
+            fillAddress = false,
         ),
     )
 
