@@ -84,7 +84,9 @@ class AppContainer(context: Context) {
         SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error -> CrashLog.note(context, error) },
     )
 
-    val db: AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "cleos.db").build()
+    val db: AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "cleos.db")
+        .addMigrations(AppDatabase.MIGRATION_73_74, AppDatabase.MIGRATION_74_75)
+        .build()
     val focus = com.cleo.cleos.focus.FocusRepository(context, db)
     val settings = SettingsRepository(context)
     val secrets = SecretStore(context)

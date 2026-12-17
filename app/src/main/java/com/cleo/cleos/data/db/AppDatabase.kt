@@ -165,10 +165,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AutoMigration(from = 70, to = 71),
         AutoMigration(from = 71, to = 72),
         AutoMigration(from = 72, to = 73),
-        // 73 -> 74: 每位 TA 是否能感知别的对话（一列，默认开）。
-        AutoMigration(from = 73, to = 74),
-        // 74 -> 75: 消息里带的文件（一列，可空）。
-        AutoMigration(from = 74, to = 75),
+        // 73 -> 74、74 -> 75 手写（MIGRATION_73_74 / MIGRATION_74_75）：
+        // 74.json 没进仓库，自动迁移需要它才能生成。
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -217,6 +215,22 @@ abstract class AppDatabase : RoomDatabase() {
     class OneTaBefore : AutoMigrationSpec {
         override fun onPostMigrate(db: SupportSQLiteDatabase) {
             db.execSQL("UPDATE diary_entries SET companionId = 1 WHERE author = 'ai'")
+        }
+    }
+
+    companion object {
+        /** 每位 TA 是否能感知别的对话。 */
+        val MIGRATION_73_74 = object : androidx.room.migration.Migration(73, 74) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE companions ADD COLUMN seesOtherChats INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
+        /** 消息里带的文件。 */
+        val MIGRATION_74_75 = object : androidx.room.migration.Migration(74, 75) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN files TEXT")
+            }
         }
     }
 }
