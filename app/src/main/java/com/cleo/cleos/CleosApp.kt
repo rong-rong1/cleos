@@ -91,6 +91,7 @@ class AppContainer(context: Context) {
     val httpPermissions = com.cleo.cleos.data.HttpPermissions(secrets)
     val modelProfiles = com.cleo.cleos.data.ModelProfiles(secrets)
     val images = ImageStore(context)
+    val files = com.cleo.cleos.data.FileStore(context)
     val feed = com.cleo.cleos.data.FeedRepository(db, images)
 
     private val http = com.cleo.cleos.network.EndpointTransport.clientBuilder()

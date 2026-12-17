@@ -162,6 +162,8 @@ class ChatViewModel(private val c: AppContainer) : ViewModel() {
 
     /** Pictures picked for the next message, already copied into the app's storage. */
     val attachments = mutableStateListOf<MessageImage>()
+    /** Files picked for the next message, already copied into the app's storage. */
+    val fileAttachments = mutableStateListOf<com.cleo.cleos.data.MessageFile>()
     var attaching by mutableStateOf(false)
         private set
     var attachmentProblem by mutableStateOf<String?>(null)
@@ -200,6 +202,42 @@ class ChatViewModel(private val c: AppContainer) : ViewModel() {
 
     fun dismissAttachmentProblem() { attachmentProblem = null }
 
+    /** Files picked for the next message: copied in, and what they say read out for the TA. */
+    fun attachFiles(uris: List<Uri>) {
+        if (uris.isEmpty() || attaching) return
+        attachmentProblem = null
+        attaching = true
+        viewModelScope.launch {
+            val remaining = (MAX_FILE_ATTACHMENTS - fileAttachments.size).coerceAtLeast(0)
+            val problems = linkedSetOf<String>()
+            if (uris.size > remaining) problems += "每条消息最多 ${MAX_FILE_ATTACHMENTS} 个文件，超出的未添加"
+            try {
+                for (uri in uris.take(remaining)) {
+                    try {
+                        fileAttachments += c.files.import(uri)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        problems += when (e) {
+                            is com.cleo.cleos.data.TooBigFile -> "这个文件超过 16 MB，发不了"
+                            is com.cleo.cleos.data.EmptyFile -> "这个文件是空的"
+                            is FileNotFoundException, is SecurityException -> "读不到这个文件，请保存到手机后再选择"
+                            else -> "有文件没能添加，请重新选择"
+                        }
+                    }
+                }
+                attachmentProblem = problems.joinToString("。").ifEmpty { null }
+            } finally {
+                attaching = false
+            }
+        }
+    }
+
+    fun detachFile(file: com.cleo.cleos.data.MessageFile) {
+        fileAttachments.remove(file)
+        c.appScope.launch { c.files.delete(file.file) }
+    }
+
     fun detach(image: MessageImage) {
         attachments.remove(image)
         c.appScope.launch { c.images.delete(listOf(image.file)) }
@@ -232,8 +270,9 @@ class ChatViewModel(private val c: AppContainer) : ViewModel() {
     fun send(text: String, diaryRequestId: Long? = null, feedShare: com.cleo.cleos.data.FeedShare? = null): Boolean {
         if (attaching) return false
         val id = conversationId.value ?: return false
-        if (!c.chat.send(id, text, attachments.toList(), quoting, diaryRequestId, feedShare)) return false
+        if (!c.chat.send(id, text, attachments.toList(), quoting, diaryRequestId, feedShare, files = fileAttachments.toList())) return false
         attachments.clear()
+        fileAttachments.clear()
         attachmentProblem = null
         quoting = null
         return true
@@ -410,3 +449,6 @@ class ChatViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 }
+
+/** 每条消息最多带几个文件。 */
+private const val MAX_FILE_ATTACHMENTS = 3

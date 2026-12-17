@@ -353,6 +353,8 @@ data class MessageEntity(
     val note: String? = null,
     /** "user": the pictures sent with it, a JSON array of MessageImage, in order. */
     val images: String? = null,
+    /** "user": files sent with it, a JSON array of MessageFile, in order. */
+    val files: String? = null,
     /** "user": a voice message's recording (MessageAudio as JSON); [content] is what it said, once transcribed. */
     val audio: String? = null,
     /**

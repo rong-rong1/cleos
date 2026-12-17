@@ -3,6 +3,7 @@ package com.cleo.cleos.ai
 import com.cleo.cleos.data.AppSettings
 import com.cleo.cleos.data.CallRecord
 import com.cleo.cleos.data.CallRecords
+import com.cleo.cleos.data.MessageFiles
 import com.cleo.cleos.data.MessageImages
 import com.cleo.cleos.data.MessageQuote
 import com.cleo.cleos.data.MessageQuotes
@@ -341,7 +342,7 @@ object Prompt {
     private fun reactions(history: List<MessageEntity>): Map<Long, List<String>> {
         // The person's messages the model gets to read: one with nothing in it yet (a voice
         // message not turned into words) would take the line with it.
-        val theirs = history.filter { it.role == "user" && (it.content.isNotBlank() || it.images != null) }
+        val theirs = history.filter { it.role == "user" && (it.content.isNotBlank() || it.images != null || it.files != null) }
         if (theirs.isEmpty()) return emptyMap()
         val out = HashMap<Long, MutableList<String>>()
         for (m in history) {
@@ -450,17 +451,24 @@ object Prompt {
         val text = words(content)
         val said = if (audio != null && text.isNotBlank()) "（语音）$text" else text
         val count = MessageImages.decode(images).size
-        val body = if (count == 0) {
-            said
-        } else {
+        val pictureLine = if (count == 0) "" else {
             val ids = (1..count).joinToString(" ") { "#$id-$it" }
-            val line = when {
+            when {
                 attached -> "（附图 $ids）"
                 !canSee -> "（发了 $count 张图 $ids，你这边看不到图片）"
                 else -> "（早先发的 $count 张图 $ids，这里没再附上）"
             }
-            if (said.isBlank()) line else "$line\n$said"
         }
+        val sent = MessageFiles.decode(files)
+        val fileLines = sent.joinToString("\n\n") { f ->
+            val head = "（附件「${f.name}」，${MessageFiles.size(f.size)}）"
+            when {
+                f.text.isNullOrBlank() -> "$head 这种文件你读不到内容，只知道名字和大小。"
+                f.truncated -> "$head 内容只给了开头：\n${f.text}\n（后面还有，没显示）"
+                else -> "$head\n${f.text}"
+            }
+        }
+        val body = listOf(pictureLine, fileLines, said).filter { it.isNotBlank() }.joinToString("\n")
         // The message it answers goes first, when it answers one (and says something itself).
         val quote = MessageQuotes.decode(quote)?.takeIf { body.isNotBlank() } ?: return body
         return quoteLine(quote) + "\n" + body

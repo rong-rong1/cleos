@@ -62,6 +62,7 @@ import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.rounded.DynamicFeed
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -160,6 +161,8 @@ import com.cleo.cleos.ai.StreamingReply
 import com.cleo.cleos.ai.Voice
 import com.cleo.cleos.data.MessageAudio
 import com.cleo.cleos.data.MessageAudios
+import com.cleo.cleos.data.MessageFile
+import com.cleo.cleos.data.MessageFiles
 import com.cleo.cleos.data.MessageImage
 import com.cleo.cleos.data.MessageImages
 import com.cleo.cleos.data.MessageQuote
@@ -220,6 +223,9 @@ private val MaxPictureHeight = 260.dp
 
 /** Pictures in one message: as many as are sent along with a request. */
 private const val MAX_ATTACHMENTS = Prompt.MAX_IMAGES
+
+/** Files in one message. */
+private const val MAX_FILE_ATTACHMENTS = 3
 private data class LetterLaunch(val owner: Long, val conversation: Long?, val id: Long? = null)
 
 @Composable
@@ -540,6 +546,10 @@ fun ChatTab(
         pickingAttachment = false
         vm.attach(it)
     }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
+        pickingAttachment = false
+        vm.attachFiles(it)
+    }
     // Stickers: the collection, the drawer inside the input's glass, and a picture picked to add.
     val stickers by remember { c.stickers.all }.collectAsStateWithLifecycle(emptyList())
     val stickerBook = remember(stickers) { StickerBook(stickers) }
@@ -631,7 +641,7 @@ fun ChatTab(
         if (sentCount > 0) listState.animateScrollToItem(0)
     }
     // Something in the box: the TA waits for it before answering.
-    val composing = input.isNotBlank() || pendingShare != null || recording || pickingAttachment || vm.attaching || vm.attachments.isNotEmpty() || drawerOpen || extrasOpen || letterLaunch != null
+    val composing = input.isNotBlank() || pendingShare != null || recording || pickingAttachment || vm.attaching || vm.attachments.isNotEmpty() || vm.fileAttachments.isNotEmpty() || drawerOpen || extrasOpen || letterLaunch != null
     val processingMedia = recording || pickingAttachment || vm.attaching
     LaunchedEffect(composing, processingMedia, pageShown, state.conversationId) {
         vm.typing(pageShown && composing, processingMedia = processingMedia)
@@ -817,6 +827,9 @@ fun ChatTab(
                     val cardFiles = FeedShares.decode(m.feedShare)?.images.orEmpty().map { it.file }.toSet()
                     MessageImages.decode(m.images).filterNot { it.file in cardFiles }
                 } ?: vm.attachments,
+                files = if (editingMessage == null) vm.fileAttachments else emptyList(),
+                onPickFiles = { pickingAttachment = true; vm.typing(true, processingMedia = true); filePicker.launch(arrayOf("*/*")) },
+                onRemoveFile = vm::detachFile,
                 attaching = editingMessage == null && vm.attaching,
                 attachmentProblem = vm.attachmentProblem.takeIf { editingMessage == null },
                 onDismissAttachmentProblem = vm::dismissAttachmentProblem,
@@ -1435,6 +1448,7 @@ private fun MessageBubble(
     val book = LocalStickers.current
     val shared = remember(message.feedShare) { FeedShares.decode(message.feedShare) }
     val displayText = shared?.caption ?: message.content
+    val sentFiles = remember(message.files) { MessageFiles.decode(message.files) }
     val pieces = remember(displayText, book, message.role) {
         val text = if (message.role == "assistant") StickerText.normalizeModelTokens(displayText, book) else displayText
         StickerText.split(text, book)
@@ -1480,6 +1494,9 @@ private fun MessageBubble(
                     }
                     if (pictures.isNotEmpty()) {
                         PictureGroup(pictures, onOpen = onOpenImage, onLongPress = { menu = true })
+                    }
+                    if (sentFiles.isNotEmpty()) {
+                        MessageFileCard(sentFiles, mine = mine, onLongPress = { menu = true })
                     }
                     if (audio != null) {
                         VoiceBubble(
@@ -2204,6 +2221,9 @@ private fun ChatInputBar(
     text: String,
     onTextChange: (String) -> Unit,
     attachments: List<MessageImage>,
+    files: List<MessageFile> = emptyList(),
+    onPickFiles: () -> Unit = {},
+    onRemoveFile: (MessageFile) -> Unit = {},
     attaching: Boolean,
     attachmentProblem: String?,
     onDismissAttachmentProblem: () -> Unit,
@@ -2240,7 +2260,7 @@ private fun ChatInputBar(
 ) {
     val palette = LocalGlassPalette.current
     val c = appContainer()
-    val canSend = text.isNotBlank() || attachments.isNotEmpty() || share != null
+    val canSend = text.isNotBlank() || attachments.isNotEmpty() || files.isNotEmpty() || share != null
     val action = when {
         busy && !canSend && !editing -> ChatComposerAction.Stop
         !canSend && !editing -> ChatComposerAction.Mic
@@ -2267,6 +2287,9 @@ private fun ChatInputBar(
         if (extrasOpen) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(enabled = attachments.size < MAX_ATTACHMENTS && !attaching, onClick = { onExtras(); onPick() }) {
                 Icon(Icons.Rounded.AddPhotoAlternate, null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("图片")
+            }
+            TextButton(enabled = files.size < MAX_FILE_ATTACHMENTS && !attaching, onClick = { onExtras(); onPickFiles() }) {
+                Icon(Icons.Rounded.AttachFile, null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("文件")
             }
             TextButton(onClick = onWriteLetter) {
                 Icon(Icons.Rounded.MailOutline, null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("写信")
@@ -2330,6 +2353,71 @@ private fun ChatInputBar(
                 attachments.forEach { img -> AttachmentThumb(c.images.file(img.file), if (editing) null else ({ onRemove(img) })) }
                 if (attaching) {
                     Box(Modifier.size(64.dp).background(palette.content.copy(alpha = 0.08f), RoundedCornerShape(14.dp)))
+                }
+            }
+        }
+        if (files.isNotEmpty()) {
+            Column(
+                Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                files.forEach { f -> FileChip(f, if (editing) null else ({ onRemoveFile(f) })) }
+            }
+        }
+    }
+}
+
+/** One file waiting to go, above the input: name, size, and a way to take it off. */
+@Composable
+private fun FileChip(file: MessageFile, onRemove: (() -> Unit)?) {
+    val palette = LocalGlassPalette.current
+    Row(
+        Modifier
+            .widthIn(max = 300.dp)
+            .background(palette.content.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+            .padding(start = 10.dp, end = if (onRemove != null) 4.dp else 10.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.AttachFile, null, tint = palette.contentSecondary, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(file.name, color = palette.content, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(MessageFiles.size(file.size) + if (file.text.isNullOrBlank()) " · 读不到内容" else " · 可阅读",
+                color = palette.contentSecondary, fontSize = 11.sp, maxLines = 1)
+        }
+        if (onRemove != null) Box(
+            Modifier
+                .padding(start = 4.dp)
+                .size(22.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onRemove),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.Close, contentDescription = "去掉这个文件", tint = palette.contentSecondary, modifier = Modifier.size(14.dp))
+        }
+    }
+}
+
+/** A file sent in the chat, drawn under the message like a card. */
+@Composable
+private fun MessageFileCard(files: List<MessageFile>, mine: Boolean, onLongPress: (() -> Unit)? = null) {
+    val palette = LocalGlassPalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+        files.forEach { f ->
+            Row(
+                Modifier
+                    .widthIn(max = 260.dp)
+                    .combinedClickable(interactionSource = null, indication = null, onClick = {}, onLongClick = onLongPress)
+                    .background(palette.content.copy(alpha = if (mine) 0.10f else 0.08f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.AttachFile, null, tint = palette.contentSecondary, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f, fill = false)) {
+                    Text(f.name, color = palette.content, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(MessageFiles.size(f.size) + if (f.text.isNullOrBlank()) " · 读不到内容" else "",
+                        color = palette.contentSecondary, fontSize = 11.sp, maxLines = 1)
                 }
             }
         }

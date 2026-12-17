@@ -64,7 +64,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ChatVersionEntity::class,
         ChatVersionMessageEntity::class,
     ],
-    version = 74,
+    version = 75,
     exportSchema = true,
     autoMigrations = [
         // 1 -> 2: tool calls on messages (four nullable columns, nothing rewritten).
@@ -167,6 +167,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AutoMigration(from = 72, to = 73),
         // 73 -> 74: 每位 TA 是否能感知别的对话（一列，默认开）。
         AutoMigration(from = 73, to = 74),
+        // 74 -> 75: 消息里带的文件（一列，可空）。
+        AutoMigration(from = 74, to = 75),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {

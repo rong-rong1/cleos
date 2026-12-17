@@ -317,7 +317,7 @@ class ChatRepository(
         val upTo = answeredUpTo[conversationId] ?: Long.MIN_VALUE
         return db.messages().newest(conversationId, UNANSWERED_LOOKBACK).any { m ->
             m.role == "user" && m.note == null && m.error == null && m.createdAt > upTo &&
-                (m.content.isNotBlank() || m.images != null)
+                (m.content.isNotBlank() || m.images != null || m.files != null)
         }
     }
 
@@ -439,10 +439,10 @@ class ChatRepository(
      * stopped for a moment ([answerSoon]). [quote]: the message this one answers. False only
      * when there is nothing to send.
      */
-    fun send(conversationId: Long, text: String, pictures: List<MessageImage> = emptyList(), quote: MessageQuote? = null, diaryRequestId: Long? = null, feedShare: FeedShare? = null, letterRequested: Boolean = false): Boolean {
+    fun send(conversationId: Long, text: String, pictures: List<MessageImage> = emptyList(), quote: MessageQuote? = null, diaryRequestId: Long? = null, feedShare: FeedShare? = null, letterRequested: Boolean = false, files: List<MessageFile> = emptyList()): Boolean {
         val shared = feedShare?.copy(caption = text.trim())
         val content = shared?.let(FeedShares::text) ?: text.trim()
-        if (content.isEmpty() && pictures.isEmpty()) return false
+        if (content.isEmpty() && pictures.isEmpty() && files.isEmpty()) return false
         val at = stamp()
         scope.launch {
             val request = diaryRequestId?.let { id ->
@@ -458,14 +458,15 @@ class ChatRepository(
                     diaryRequestId = request,
                     createdAt = at,
                     images = MessageImages.encode(shared?.images.orEmpty() + pictures),
+                    files = MessageFiles.encode(files),
                     quote = quote?.let(MessageQuotes::encode),
                     feedShare = shared?.let(FeedShares::encode),
-                    letterRequested = letterRequested && shared == null && pictures.isEmpty(),
+                    letterRequested = letterRequested && shared == null && pictures.isEmpty() && files.isEmpty(),
                 ),
             )
             val conversation = db.conversations().get(conversationId)
             if (conversation != null && conversation.title == DEFAULT_TITLE) {
-                db.conversations().rename(conversationId, StickerText.plain(content).lineSequence().first().take(24).ifBlank { "[图片]" })
+                db.conversations().rename(conversationId, StickerText.plain(content).lineSequence().first().take(24).ifBlank { if (files.isEmpty()) "[图片]" else "[文件]" })
             }
             db.conversations().touch(conversationId, at)
             answerSoon(conversationId)
